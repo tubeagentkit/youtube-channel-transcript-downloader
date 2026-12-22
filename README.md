@@ -1,0 +1,100 @@
+# YouTube Channel Transcript Downloader
+
+Download the transcript of **every video on a YouTube channel or in a playlist**: one text file per video plus an `index.csv`. One Python file, no dependencies to install.
+
+```bash
+curl -O https://raw.githubusercontent.com/tubeagentkit/youtube-channel-transcript-downloader/main/yt_channel_transcripts.py
+export GYT_API_KEY=sk_live_...     # get a key at https://getyoutubetranscript.com/developers
+python3 yt_channel_transcripts.py @veritasium --limit 50
+```
+
+It runs on the [GetYouTubeTranscript API](https://getyoutubetranscript.com/youtube-transcript-api), so it works the same from a laptop, a server or a CI job. Needs Python 3.9 or newer.
+
+## What you get
+
+```
+transcripts/
+  Are Rogue Waves Real [WbM7GP7QoEM].txt
+  Randomness is a lie. Let me explain [uXuQF_PPg5U].txt
+  Stealth is so much weirder than I thought [A_5xGnBny0k].txt
+  index.csv
+```
+
+Each file starts with the title, the video link, the channel and the caption language, then the transcript. `index.csv` has one row per video: `video_id, title, url, status, language, caption_type, words, file_or_error`. A video with no captions gets a row with its error code and no file.
+
+## How to download all transcripts from a YouTube channel
+
+```bash
+python3 yt_channel_transcripts.py @veritasium                              # every upload, newest first
+python3 yt_channel_transcripts.py https://www.youtube.com/@veritasium --limit 100
+python3 yt_channel_transcripts.py UCHnyfMqiRRG1u-2MsSQLbXA --sort oldest   # channel id works too
+python3 yt_channel_transcripts.py @veritasium --tab shorts                 # Shorts, or --tab streams for live streams
+```
+
+## How to download all transcripts from a YouTube playlist
+
+```bash
+python3 yt_channel_transcripts.py "https://www.youtube.com/playlist?list=PLkahZjV5wKe8w9GC_n2yyhx6Wj-NKzzeE"
+```
+
+A watch link that carries `&list=...` works as well.
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--out DIR` | Output folder. Default `transcripts`. |
+| `--limit N` | Stop after N videos. |
+| `--language es` | Caption language code. Default `en`. `index.csv` records the language each video came back in. |
+| `--timestamps` | Put `[m:ss]` at the start of every line. |
+| `--format txt\|md\|json` | Plain text (default), Markdown, or the full API result per video. |
+| `--merge` | Also write `_all.txt` with every transcript in one file, for NotebookLM, ChatGPT, Claude or a RAG index. |
+| `--tab videos\|shorts\|streams` | Which channel tab to read. Default `videos`. |
+| `--sort latest\|popular\|oldest` | Channel order. Default `latest`. |
+| `--dry-run` | List the videos and how many transcripts would be fetched. Downloads nothing. |
+
+## Run it again to pick up new videos
+
+The video id is in every file name. A second run lists the channel again, skips every video already in the folder, and fetches only the new ones. The same applies after `Ctrl+C` or a network failure: run the same command and it continues.
+
+## What it costs
+
+Listing costs 1 credit per page of videos (about 30 videos a page). Each transcript costs 1 credit. Videos without captions are not charged. `--dry-run` shows the count before you spend anything. Plans and current prices are on the [pricing page](https://getyoutubetranscript.com/pricing).
+
+## How it works
+
+1. `GET /channel/videos` (or `GET /playlist`) page by page until the list ends.
+2. `POST /batch` with up to 100 video ids at a time. The API fetches them in the background.
+3. `GET /batch?id=...` until the batch finishes, then the results are written to disk.
+
+Rate limits and server errors are retried with a growing wait. Every batch is sent with an `Idempotency-Key`, so a retried request cannot be charged twice. The endpoints are documented in the [API docs](https://getyoutubetranscript.com/docs).
+
+## Other ways to do this
+
+- **yt-dlp** is free and can save subtitles for a whole channel from your own computer:
+  `yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs en --convert-subs srt "https://www.youtube.com/@channel/videos"`.
+  You get subtitle files with timing markup to clean up, and YouTube tends to block it on cloud servers and on long runs. For a few dozen videos on a home connection it is a good choice. [Measured results, including runs from a cloud server](https://github.com/tubeagentkit/youtube-transcript-benchmark).
+- **youtube-transcript-api** (Python) fetches one video at a time once you already have the video ids, with the same blocking on cloud IPs.
+- **No code:** the [channel transcript tool](https://getyoutubetranscript.com/youtube-channel-transcripts) works in the browser, up to 10 videos at a time.
+
+This script is for the cases those do not cover well: whole channels, servers and scheduled jobs, and repeat runs that only fetch what is new.
+
+## FAQ
+
+**Does it need a Google or YouTube Data API key?** No. It needs a GetYouTubeTranscript API key only.
+
+**What about videos with no captions?** They are listed in `index.csv` with the reason (for example `TRANSCRIPT_DISABLED`) and are not charged.
+
+**Can I get one big file for an AI tool?** Yes, add `--merge`.
+
+**Can I get JSON?** `--format json` writes the full result per video, including `segments` when `--timestamps` is set.
+
+## Related
+
+- [youtube-transcript-api-python](https://github.com/tubeagentkit/youtube-transcript-api-python) and [youtube-transcript-api-node](https://github.com/tubeagentkit/youtube-transcript-api-node): SDKs for the same API.
+- [youtube-transcript-cli](https://github.com/tubeagentkit/youtube-transcript-cli): `gyt`, a command line for single videos, search and playlists.
+- [awesome-youtube-transcripts](https://github.com/tubeagentkit/awesome-youtube-transcripts): libraries, APIs and apps for YouTube transcripts.
+
+## License
+
+MIT.
