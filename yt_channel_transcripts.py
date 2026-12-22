@@ -33,6 +33,7 @@ BATCH_TIMEOUT_SECONDS = 30 * 60
 MAX_ATTEMPTS = 5
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 PLAYLIST_ID = re.compile(r"^(PL|UU|UL|FL|OL|RD)[A-Za-z0-9_-]{10,}$")
+PENDING_FILE = ".pending-batch.json"
 VIDEO_ID_IN_NAME = re.compile(r"\[([A-Za-z0-9_-]{11})\]\.[a-z]+$")
 UNSAFE_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
@@ -147,31 +148,101 @@ def render(item: dict, output_format: str) -> str:
     return f"{item.get('title', '')}\n{url}\nChannel: {item.get('author_name', '')}\nLanguage: {item.get('language_code', '')}\n\n{text}\n"
 
 
-def run_batch(video_ids: list[str], api_key: str, language: str, timestamps: bool) -> list[dict]:
-    """Submit one batch (up to 100 videos), wait for it, and return every result item."""
-    batch = api_request(
+def pending_path(out_dir: Path) -> Path:
+    return out_dir / PENDING_FILE
+
+
+def submit_batch(video_ids: list[str], api_key: str, language: str, timestamps: bool, out_dir: Path) -> dict:
+    """Send one batch (up to 100 videos) and remember it on disk until its results are saved.
+
+    The note is written before the request with the Idempotency-Key, and again after it with the batch id.
+    If the run stops anywhere after this point, the next run finds the note and collects the same batch
+    instead of sending the videos (and paying for them) a second time.
+    """
+    pending = {"idempotency_key": str(uuid.uuid4()), "videos": video_ids, "language": language, "timestamps": timestamps}
+    pending_path(out_dir).write_text(json.dumps(pending), encoding="utf-8")
+    batch = send_batch(pending, api_key)
+    pending["batch_id"] = batch["batch_id"]
+    pending_path(out_dir).write_text(json.dumps(pending), encoding="utf-8")
+    return batch
+
+
+def send_batch(pending: dict, api_key: str) -> dict:
+    # Repeating the request with the same key returns the original batch, never a new one.
+    return api_request(
         "POST", "/batch", api_key,
-        body={"videos": video_ids, "language": language, "timestamps": timestamps},
-        # A retried submit with the same key returns the original batch, so a network blip never double-charges.
-        headers={"Idempotency-Key": str(uuid.uuid4())},
+        body={"videos": pending["videos"], "language": pending["language"], "timestamps": pending["timestamps"]},
+        headers={"Idempotency-Key": pending["idempotency_key"]},
     )
+
+
+def collect_batch(batch: dict, total: int, api_key: str) -> list[dict]:
+    """Wait for a batch to finish and return every result item."""
     batch_id = batch["batch_id"]
     deadline = time.monotonic() + BATCH_TIMEOUT_SECONDS
     while batch.get("pending", 0) > 0 and batch.get("status") not in ("completed", "failed"):
         if time.monotonic() > deadline:
-            raise ApiError(0, "BATCH_TIMEOUT", f"batch {batch_id} did not finish in time; its results stay available for 7 days")
+            raise ApiError(0, "BATCH_TIMEOUT", f"batch {batch_id} did not finish in time; run the same command again to collect it (results are kept for 7 days)")
         time.sleep(POLL_SECONDS)
         batch = api_request("GET", "/batch", api_key, params={"id": batch_id, "offset": 0, "limit": 1})
         print(f"  batch {batch_id[:8]}: {batch.get('succeeded', 0)} done, {batch.get('failed', 0)} failed, {batch.get('pending', 0)} pending", file=sys.stderr)
 
     items: list[dict] = []
-    while len(items) < len(video_ids):
+    while len(items) < total:
         page = api_request("GET", "/batch", api_key, params={"id": batch_id, "offset": len(items), "limit": RESULT_PAGE_SIZE})
         page_items = page.get("items", [])
         if not page_items:
             break
         items.extend(page_items)
     return items
+
+
+def save_items(items: list[dict], titles: dict[str, str], out_dir: Path, index, output_format: str) -> tuple[int, int]:
+    """Write one file per transcript and one index row per video. Returns (saved, failed)."""
+    saved = failed = 0
+    for item in items:
+        video_id = item.get("video_id", "")
+        title = item.get("title") or titles.get(video_id, "")
+        url = f"https://www.youtube.com/watch?v={video_id}"
+        if item.get("status") == "succeeded":
+            item["title"] = title
+            filename = safe_filename(title, video_id, output_format)
+            (out_dir / filename).write_text(render(item, output_format), encoding="utf-8")
+            index.writerow([video_id, title, url, "ok", item.get("language_code", ""), item.get("caption_type", ""), item.get("word_count", ""), filename])
+            saved += 1
+        else:
+            index.writerow([video_id, title, url, "failed", "", "", "", item.get("error_code", "UNKNOWN")])
+            failed += 1
+    return saved, failed
+
+
+def open_index(out_dir: Path):
+    index_path = out_dir / "index.csv"
+    write_header = not index_path.exists()
+    index_file = index_path.open("a", newline="", encoding="utf-8")
+    index = csv.writer(index_file)
+    if write_header:
+        index.writerow(["video_id", "title", "url", "status", "language", "caption_type", "words", "file_or_error"])
+    return index_file, index
+
+
+def finish_pending_batch(out_dir: Path, api_key: str, output_format: str) -> None:
+    """Collect a batch that an earlier, interrupted run already sent."""
+    note = pending_path(out_dir)
+    if not note.exists():
+        return
+    pending = json.loads(note.read_text(encoding="utf-8"))
+    print(f"Collecting the batch of {len(pending['videos'])} videos an earlier run already sent ...", file=sys.stderr)
+    if pending.get("batch_id"):
+        batch = api_request("GET", "/batch", api_key, params={"id": pending["batch_id"], "offset": 0, "limit": 1})
+    else:
+        batch = send_batch(pending, api_key)
+    items = collect_batch(batch, len(pending["videos"]), api_key)
+    index_file, index = open_index(out_dir)
+    with index_file:
+        saved, failed = save_items(items, {}, out_dir, index, output_format)
+    note.unlink()
+    print(f"  collected: {saved} transcripts saved, {failed} without a transcript.", file=sys.stderr)
 
 
 def main() -> int:
@@ -197,6 +268,8 @@ def main() -> int:
 
     out_dir = Path(args.out)
     try:
+        if not args.dry_run:
+            finish_pending_batch(out_dir, api_key, args.output_format)
         print(f"Listing videos for {args.source} ...", file=sys.stderr)
         videos = list_videos(args.source, api_key, args.limit, args.tab, args.sort)
         have = already_downloaded(out_dir)
@@ -209,29 +282,17 @@ def main() -> int:
 
         out_dir.mkdir(parents=True, exist_ok=True)
         titles = {video["id"]: video.get("title", "") for video in videos}
-        index_path = out_dir / "index.csv"
-        write_header = not index_path.exists()
         saved = failed = 0
-        with index_path.open("a", newline="", encoding="utf-8") as index_file:
-            index = csv.writer(index_file)
-            if write_header:
-                index.writerow(["video_id", "title", "url", "status", "language", "caption_type", "words", "file_or_error"])
+        index_file, index = open_index(out_dir)
+        with index_file:
             for start in range(0, len(todo), BATCH_SIZE):
                 chunk = [video["id"] for video in todo[start:start + BATCH_SIZE]]
-                for item in run_batch(chunk, api_key, args.language, args.timestamps):
-                    video_id = item.get("video_id", "")
-                    title = item.get("title") or titles.get(video_id, "")
-                    url = f"https://www.youtube.com/watch?v={video_id}"
-                    if item.get("status") == "succeeded":
-                        item["title"] = title
-                        filename = safe_filename(title, video_id, args.output_format)
-                        (out_dir / filename).write_text(render(item, args.output_format), encoding="utf-8")
-                        index.writerow([video_id, title, url, "ok", item.get("language_code", ""), item.get("caption_type", ""), item.get("word_count", ""), filename])
-                        saved += 1
-                    else:
-                        index.writerow([video_id, title, url, "failed", "", "", "", item.get("error_code", "UNKNOWN")])
-                        failed += 1
+                batch = submit_batch(chunk, api_key, args.language, args.timestamps, out_dir)
+                batch_saved, batch_failed = save_items(collect_batch(batch, len(chunk), api_key), titles, out_dir, index, args.output_format)
                 index_file.flush()
+                pending_path(out_dir).unlink()
+                saved += batch_saved
+                failed += batch_failed
 
         if args.merge:
             parts = [file.read_text(encoding="utf-8") for file in sorted(out_dir.glob(f"*.{args.output_format}")) if VIDEO_ID_IN_NAME.search(file.name)]
@@ -247,7 +308,7 @@ def main() -> int:
         print(f"Error: {str(error).rstrip('.')}.{hint}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        print("Stopped. Files saved so far are kept; run the same command again to continue.", file=sys.stderr)
+        print("Stopped. Files saved so far are kept. Run the same command again: it first collects any batch already sent, so nothing is sent or charged twice.", file=sys.stderr)
         return 130
 
 

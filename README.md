@@ -55,7 +55,9 @@ A watch link that carries `&list=...` works as well.
 
 ## Run it again to pick up new videos
 
-The video id is in every file name. A second run lists the channel again, skips every video already in the folder, and fetches only the new ones. The same applies after `Ctrl+C` or a network failure: run the same command and it continues.
+The video id is in every file name. A second run lists the channel again, skips every video already in the folder, and fetches only the new ones.
+
+If a run stops halfway (`Ctrl+C`, a network failure, a closed laptop), run the same command again. Each batch is noted in `.pending-batch.json` in the output folder before it is sent, so the next run collects that batch first and does not send, or pay for, the same videos twice.
 
 ## What it costs
 
@@ -67,7 +69,7 @@ Listing costs 1 credit per page of videos (about 30 videos a page). Each transcr
 2. `POST /batch` with up to 100 video ids at a time. The API fetches them in the background.
 3. `GET /batch?id=...` until the batch finishes, then the results are written to disk.
 
-Rate limits and server errors are retried with a growing wait. Every batch is sent with an `Idempotency-Key`, so a retried request cannot be charged twice. The endpoints are documented in the [API docs](https://getyoutubetranscript.com/docs).
+Rate limits and server errors are retried with a growing wait. Every batch is sent with an `Idempotency-Key` that is saved with the batch note, so a repeated request returns the original batch. The endpoints are documented in the [API docs](https://getyoutubetranscript.com/docs).
 
 ## Other ways to do this
 

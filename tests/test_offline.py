@@ -58,5 +58,51 @@ class Rendering(unittest.TestCase):
         self.assertIn("[0:01] All right\n[1:05] trunks", tool.render(item, "md"))
 
 
+class PendingBatch(unittest.TestCase):
+    """An interrupted run must collect the batch it already sent, not send the videos again."""
+
+    def setUp(self):
+        import tempfile
+        self.out_dir = Path(tempfile.mkdtemp())
+        self.calls = []
+        self.original = tool.api_request
+
+        def fake_api_request(method, path, api_key, params=None, body=None, headers=None):
+            self.calls.append((method, path, (headers or {}).get("Idempotency-Key")))
+            if method == "POST":
+                return {"batch_id": "batch-1", "status": "queued", "pending": 1}
+            return {"batch_id": "batch-1", "status": "completed", "pending": 0, "items": [
+                {"position": 0, "status": "succeeded", "video_id": "jNQXAC9IVRw", "title": "Me at the zoo", "transcript": "hello", "language_code": "en"},
+            ]}
+
+        tool.api_request = fake_api_request
+
+    def tearDown(self):
+        tool.api_request = self.original
+
+    def test_note_is_written_before_and_after_sending(self):
+        tool.submit_batch(["jNQXAC9IVRw"], "key", "en", False, self.out_dir)
+        note = __import__("json").loads(tool.pending_path(self.out_dir).read_text())
+        self.assertEqual(note["batch_id"], "batch-1")
+        self.assertEqual(self.calls[0][2], note["idempotency_key"])
+
+    def test_next_run_collects_without_a_new_post(self):
+        tool.submit_batch(["jNQXAC9IVRw"], "key", "en", False, self.out_dir)
+        self.calls.clear()
+        tool.finish_pending_batch(self.out_dir, "key", "txt")
+        self.assertEqual([call[0] for call in self.calls if call[0] == "POST"], [])
+        self.assertFalse(tool.pending_path(self.out_dir).exists())
+        self.assertEqual(tool.already_downloaded(self.out_dir), {"jNQXAC9IVRw"})
+
+    def test_lost_reply_repeats_the_same_key(self):
+        tool.submit_batch(["jNQXAC9IVRw"], "key", "en", False, self.out_dir)
+        note = __import__("json").loads(tool.pending_path(self.out_dir).read_text())
+        first_key = note.pop("batch_id") and note["idempotency_key"]
+        tool.pending_path(self.out_dir).write_text(__import__("json").dumps(note))
+        self.calls.clear()
+        tool.finish_pending_batch(self.out_dir, "key", "txt")
+        self.assertEqual([call[2] for call in self.calls if call[0] == "POST"], [first_key])
+
+
 if __name__ == "__main__":
     unittest.main()
