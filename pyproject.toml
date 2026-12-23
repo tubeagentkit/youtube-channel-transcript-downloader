@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "youtube-channel-transcripts"
+version = "1.0.0"
+description = "Download the transcript of every video on a YouTube channel or playlist: one text file per video plus an index.csv."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+authors = [{ name = "tubeagentkit" }]
+keywords = ["youtube", "transcript", "youtube channel", "playlist", "captions", "subtitles", "bulk", "downloader"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Topic :: Multimedia :: Video",
+    "Topic :: Text Processing",
+]
+dependencies = []
+
+[project.scripts]
+yt-channel-transcripts = "yt_channel_transcripts:main"
+
+[project.urls]
+Homepage = "https://getyoutubetranscript.com/youtube-channel-transcripts"
+Repository = "https://github.com/tubeagentkit/youtube-channel-transcript-downloader"
+Documentation = "https://getyoutubetranscript.com/docs"
+"Get an API key" = "https://getyoutubetranscript.com/developers"
+
+[tool.setuptools]
+py-modules = ["yt_channel_transcripts"]

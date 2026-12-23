@@ -3,3 +3,6 @@ __pycache__/
 transcripts/
 .env
 .pending-batch.json
+dist/
+*.egg-info/
+build/

@@ -51,7 +51,7 @@ def api_request(method: str, path: str, api_key: str, params: dict | None = None
     url = f"{API_BASE}{path}"
     if params:
         url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
-    request_headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json", "User-Agent": "youtube-channel-transcript-downloader/1.0"}
+    request_headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json", "User-Agent": "youtube-channel-transcripts/1.0.0"}
     if headers:
         request_headers.update(headers)
     payload = None

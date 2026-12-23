@@ -3,10 +3,19 @@
 Download the transcript of **every video on a YouTube channel or in a playlist**: one text file per video plus an `index.csv`. One Python file, no dependencies to install.
 
 ```bash
-curl -O https://raw.githubusercontent.com/tubeagentkit/youtube-channel-transcript-downloader/main/yt_channel_transcripts.py
+pip install youtube-channel-transcripts
 export GYT_API_KEY=sk_live_...     # get a key at https://getyoutubetranscript.com/developers
+yt-channel-transcripts @veritasium --limit 50
+```
+
+Or skip the install and use the single file:
+
+```bash
+curl -O https://raw.githubusercontent.com/tubeagentkit/youtube-channel-transcript-downloader/main/yt_channel_transcripts.py
 python3 yt_channel_transcripts.py @veritasium --limit 50
 ```
+
+The examples below use `python3 yt_channel_transcripts.py`; after `pip install`, `yt-channel-transcripts` takes the same arguments.
 
 It runs on the [GetYouTubeTranscript API](https://getyoutubetranscript.com/youtube-transcript-api), so it works the same from a laptop, a server or a CI job. Needs Python 3.9 or newer.
 
