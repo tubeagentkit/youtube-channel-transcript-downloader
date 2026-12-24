@@ -40,6 +40,8 @@ python3 yt_channel_transcripts.py UCHnyfMqiRRG1u-2MsSQLbXA --sort oldest   # cha
 python3 yt_channel_transcripts.py @veritasium --tab shorts                 # Shorts, or --tab streams for live streams
 ```
 
+Only need one Short? Paste its link into the [YouTube Shorts transcript tool](https://getyoutubetranscript.com/youtube-shorts-transcript) in your browser.
+
 ## How to download all transcripts from a YouTube playlist
 
 ```bash
