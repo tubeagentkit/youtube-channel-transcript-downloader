@@ -94,7 +94,7 @@ Rate limits and server errors are retried with a growing wait. Every batch is se
 ## Other ways to do this
 
 - **yt-dlp** is free and can save subtitles for a whole channel from your own computer:
-  `yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs en --convert-subs srt "https://www.youtube.com/@channel/videos"`.
+  `yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs "en-orig,en" -i --convert-subs srt "https://www.youtube.com/@channel/videos"`.
   You get subtitle files with timing markup to clean up, and YouTube tends to block it on cloud servers and on long runs. For a few dozen videos on a home connection it is a good choice. [Measured results, including runs from a cloud server](https://github.com/tubeagentkit/youtube-transcript-benchmark).
 - **youtube-transcript-api** (Python) fetches one video at a time once you already have the video ids, with the same blocking on cloud IPs.
 - **No code:** the [channel transcript tool](https://getyoutubetranscript.com/youtube-channel-transcripts) works in the browser, up to 10 videos at a time, or 100 signed in to an account.
