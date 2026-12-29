@@ -19,6 +19,15 @@ The examples below use `python3 yt_channel_transcripts.py`; after `pip install`,
 
 It runs on the [GetYouTubeTranscript API](https://getyoutubetranscript.com/youtube-transcript-api), so it works the same from a laptop, a server or a CI job. Needs Python 3.9 or newer.
 
+## Ways to get every transcript from a YouTube channel
+
+| Method | Videos per run | What you get | Good to know |
+| --- | --- | --- | --- |
+| This script | The whole channel or playlist | One `.txt`, `.md` or `.json` file per video, plus `index.csv` | Needs an API key and credits. Works from servers and scheduled jobs |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp#subtitle-options) | The whole channel or playlist | One `.srt` or `.vtt` file per video | Free, runs on your computer. YouTube can block long runs and cloud servers |
+| [Channel transcript tool](https://getyoutubetranscript.com/youtube-channel-transcripts) in the browser | 10, or 100 signed in to an account | One `.txt` file with every transcript | Nothing to install |
+| [YouTube Data API](https://developers.google.com/youtube/v3/docs/captions/download) | Your own videos | Caption files | Google requires permission to edit the video's captions, so it does not work for other people's channels |
+
 ## What you get
 
 ```
@@ -88,13 +97,15 @@ Rate limits and server errors are retried with a growing wait. Every batch is se
   `yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs en --convert-subs srt "https://www.youtube.com/@channel/videos"`.
   You get subtitle files with timing markup to clean up, and YouTube tends to block it on cloud servers and on long runs. For a few dozen videos on a home connection it is a good choice. [Measured results, including runs from a cloud server](https://github.com/tubeagentkit/youtube-transcript-benchmark).
 - **youtube-transcript-api** (Python) fetches one video at a time once you already have the video ids, with the same blocking on cloud IPs.
-- **No code:** the [channel transcript tool](https://getyoutubetranscript.com/youtube-channel-transcripts) works in the browser, up to 10 videos at a time.
+- **No code:** the [channel transcript tool](https://getyoutubetranscript.com/youtube-channel-transcripts) works in the browser, up to 10 videos at a time, or 100 signed in to an account.
 
 This script is for the cases those do not cover well: whole channels, servers and scheduled jobs, and repeat runs that only fetch what is new.
 
 ## FAQ
 
 **Does it need a Google or YouTube Data API key?** No. It needs a GetYouTubeTranscript API key only.
+
+**How many videos will have no captions?** Expect some gaps: of 15,862 different videos GetYouTubeTranscript fetched live from 15 to 28 December 2026, about 15% had no captions. Your channel may have more or fewer.
 
 **What about videos with no captions?** They are listed in `index.csv` with the reason (for example `TRANSCRIPT_DISABLED`) and are not charged.
 
