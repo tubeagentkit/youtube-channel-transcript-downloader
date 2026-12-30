@@ -81,7 +81,7 @@ If a run stops halfway (`Ctrl+C`, a network failure, a closed laptop), run the s
 
 ## What it costs
 
-Listing costs 1 credit per page of videos (about 30 videos a page). Each transcript costs 1 credit. Videos without captions are not charged. `--dry-run` shows the count before you spend anything. Plans and current prices are on the [pricing page](https://getyoutubetranscript.com/pricing).
+Listing costs 1 credit per page of videos (about 30 videos a page for a channel, 100 for a playlist). Each transcript costs 1 credit. Videos without captions are not charged. `--dry-run` shows how many transcripts would be fetched and uses only the listing credits. Plans and current prices are on the [pricing page](https://getyoutubetranscript.com/pricing).
 
 ## How it works
 
