@@ -35,6 +35,7 @@ RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 PLAYLIST_ID = re.compile(r"^(PL|UU|UL|FL|OL|RD)[A-Za-z0-9_-]{10,}$")
 PENDING_FILE = ".pending-batch.json"
 VIDEO_ID_IN_NAME = re.compile(r"\[([A-Za-z0-9_-]{11})\]\.[a-z]+$")
+MAX_TITLE_BYTES = 200  # Linux allows 255 bytes per file name; a Hindi or Japanese character takes 3
 UNSAFE_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
@@ -51,7 +52,7 @@ def api_request(method: str, path: str, api_key: str, params: dict | None = None
     url = f"{API_BASE}{path}"
     if params:
         url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
-    request_headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json", "User-Agent": "youtube-channel-transcripts/1.0.0"}
+    request_headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json", "User-Agent": "youtube-channel-transcripts/1.0.1"}
     if headers:
         request_headers.update(headers)
     payload = None
@@ -124,7 +125,8 @@ def already_downloaded(out_dir: Path) -> set[str]:
 
 def safe_filename(title: str, video_id: str, extension: str) -> str:
     cleaned = UNSAFE_FILENAME_CHARS.sub(" ", title or "untitled")
-    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")[:120] or "untitled"
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")[:120]
+    cleaned = cleaned.encode("utf-8")[:MAX_TITLE_BYTES].decode("utf-8", "ignore").rstrip(" .") or "untitled"
     return f"{cleaned} [{video_id}].{extension}"
 
 

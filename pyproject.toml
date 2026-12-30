@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "youtube-channel-transcripts"
-version = "1.0.0"
+version = "1.0.1"
 description = "Download the transcript of every video on a YouTube channel or playlist: one text file per video plus an index.csv."
 readme = "README.md"
 license = "MIT"

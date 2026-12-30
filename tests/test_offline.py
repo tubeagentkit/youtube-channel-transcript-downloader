@@ -33,6 +33,14 @@ class Filenames(unittest.TestCase):
     def test_long_title_is_cut(self):
         self.assertLessEqual(len(tool.safe_filename("x" * 500, "jNQXAC9IVRw", "txt")), 140)
 
+    def test_long_title_fits_the_255_byte_limit_of_linux(self):
+        # YouTube titles have at most 100 characters, which is up to 400 bytes in UTF-8.
+        for title in ("यूट्यूब ट्रांसक्रिप्ट " * 10, "日本語の字幕を保存する方法" * 10, "🎬" * 100):
+            name = tool.safe_filename(title[:100], "dQw4w9WgXcQ", "json")
+            self.assertLessEqual(len(name.encode("utf-8")), 255)
+            self.assertTrue(name.endswith(" [dQw4w9WgXcQ].json"))
+            self.assertTrue(name.startswith(title[:10]))
+
     def test_saved_file_is_recognised_for_resume(self):
         name = tool.safe_filename("Stealth [part 2]", "-UrdExQW0cs", "json")
         self.assertEqual(tool.VIDEO_ID_IN_NAME.search(name).group(1), "-UrdExQW0cs")
